@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>فولدري</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1e7e4a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --grn:#1e7e4a; --grn-d:#155c36; --ink:#1c1c1e; --bg:#f4f3ef; --card:#ffffff;
+  --line:#e3e1da; --muted:#77746c; --red:#c0392b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header.top{background:var(--ink);color:#fff;padding:12px 20px;display:flex;align-items:center;gap:14px}
+header.top .brand{font-size:20px;font-weight:700;color:#7fd6a4}
+header.top .syncdot{font-size:12px;color:#999}
+header.top .sp{flex:1}
+.wrap{max-width:900px;margin:22px auto;padding:0 16px}
+.btn{display:inline-block;border:none;cursor:pointer;border-radius:9px;padding:10px 18px;font-size:15px;font-family:inherit;text-decoration:none}
+.btn-grn{background:var(--grn);color:#fff;font-weight:700}
+.btn-grn:hover{background:var(--grn-d)}
+.btn-ghost{background:#eceae4;color:var(--ink)}
+.btn-ghost:hover{background:#dedbd3}
+.btn-red{background:#fbeae8;color:var(--red)}
+.btn-sm{padding:5px 11px;font-size:13px;border-radius:7px}
+input,select,textarea{font-family:inherit;font-size:14px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;width:100%}
+input:focus{outline:2px solid var(--grn);border-color:var(--grn)}
+label.f{display:block;margin-bottom:12px}
+label.f span{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;align-items:center}
+.toolbar input[type=search]{max-width:280px}
+.dropzone{border:2px dashed var(--line);border-radius:14px;padding:26px;text-align:center;color:var(--muted);margin-bottom:16px;background:#fff;transition:.15s}
+.dropzone.over{border-color:var(--grn);background:#eef7f1;color:var(--grn-d)}
+.dropzone b{color:var(--grn-d)}
+table.list{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+table.list th,table.list td{padding:10px 12px;text-align:right;border-bottom:1px solid var(--line);font-size:14px;vertical-align:middle}
+table.list th{background:#faf9f6;color:var(--muted);font-weight:600}
+table.list tr:last-child td{border-bottom:none}
+table.list tr:hover td{background:#faf9f4}
+.ficon{font-size:20px}
+.fname{word-break:break-all}
+.fsize,.fdate{color:var(--muted);font-size:13px;white-space:nowrap}
+.empty{text-align:center;color:var(--muted);padding:40px 0}
+.gate{max-width:380px;margin:70px auto;background:#fff;border:1px solid var(--line);border-radius:16px;padding:30px 26px;text-align:center}
+.gate .logo{width:64px;height:64px;margin:0 auto 12px;display:block}
+.gate h1{font-size:21px;margin-bottom:4px}
+.gate p.sub{color:var(--muted);font-size:13px;margin-bottom:20px}
+.gate .err{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+.gate .switch{margin-top:14px;font-size:13px;color:var(--muted)}
+.gate .switch a{color:var(--grn);cursor:pointer}
+.prog{font-size:13px;color:var(--grn-d);margin-bottom:10px;min-height:18px}
+.stats{color:var(--muted);font-size:13px;margin-bottom:12px}
+.toast{position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(50%);background:var(--ink);color:#fff;padding:11px 22px;border-radius:10px;font-size:14px;display:none;z-index:50}
+@media(max-width:640px){.fdate{display:none}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ---------- cloud (Supabase) ---------- */
+const SB_URL="https://ivpirptyzcpqmnjmocok.supabase.co/rest/v1/rpc/";
+const SB_STO="https://ivpirptyzcpqmnjmocok.supabase.co/storage/v1/object";
+const SB_KEY="sb_publishable_2yjoyfV-gSfjc5mzTuII0A_nMbqJuDm";
+const HDR={"apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY};
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+fn,{method:"POST",headers:{...HDR,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return r.json();
+}
+/* ---------- state ---------- */
+const LS_CREDS="fw_creds", LS_CACHE="fw_cache";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let DATA={folder:null,files:[]};
+let CREDS=null, pushTimer=null, lastPulled="";
+
+function loadCreds(){try{return JSON.parse(localStorage.getItem(LS_CREDS))}catch(e){return null}}
+function saveCreds(c){CREDS=c;localStorage.setItem(LS_CREDS,JSON.stringify(c))}
+function loadCache(){try{const d=JSON.parse(localStorage.getItem(LS_CACHE));if(d)DATA={folder:d.folder||null,files:Array.isArray(d.files)?d.files:[]}}catch(e){}}
+function saveCache(){localStorage.setItem(LS_CACHE,JSON.stringify(DATA))}
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2200)}
+function dot(m){const d=$("#syncdot");if(d)d.textContent=m}
+function fmtSize(b){b=Number(b)||0;if(b<1024)return b+" بايت";if(b<1048576)return (b/1024).toFixed(1)+" ك.ب";return (b/1048576).toFixed(1)+" م.ب"}
+function fmtDate(s){try{return new Date(s).toLocaleDateString("ar-EG",{year:"numeric",month:"short",day:"numeric"})}catch(e){return s||""}}
+function iconFor(n){const e=(n.split(".").pop()||"").toLowerCase();
+  if(e==="pdf")return "📄";if(["png","jpg","jpeg","gif","webp","bmp","svg"].includes(e))return "🖼️";
+  if(["xls","xlsx","csv"].includes(e))return "📊";if(["doc","docx"].includes(e))return "📝";
+  if(["zip","rar","7z"].includes(e))return "🗜️";if(["mp4","mov","avi","mkv"].includes(e))return "🎬";
+  if(["mp3","wav","m4a"].includes(e))return "🎵";return "📎";}
+function viewable(n){const e=(n.split(".").pop()||"").toLowerCase();return ["pdf","png","jpg","jpeg","gif","webp"].includes(e)}
+
+async function pull(){
+  if(!CREDS)return;
+  try{
+    const r=await rpc("fw_get",{p_code:CREDS.code,p_secret:CREDS.secret});
+    if(r.ok){
+      const s=JSON.stringify(r.data);
+      if(s!==lastPulled){lastPulled=s;
+        if(JSON.stringify(DATA)!==s){DATA=r.data;if(!Array.isArray(DATA.files))DATA.files=[];saveCache();renderList();}}
+      if(!DATA.folder){DATA.folder=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,"0")).join("");push();}
+      dot("متزامن ✓");
+    }else{dot("غير متصل")}
+  }catch(e){dot("غير متصل")}
+}
+function push(){
+  if(!CREDS)return;
+  saveCache();
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(async()=>{
+    try{const r=await rpc("fw_put",{p_code:CREDS.code,p_secret:CREDS.secret,p_data:DATA});
+      if(r.ok){lastPulled=JSON.stringify(DATA);dot("متزامن ✓")}else dot("غير متصل");}
+    catch(e){dot("غير متصل")}
+  },700);
+}
+setInterval(()=>pull(),25000);
+window.addEventListener("focus",()=>pull());
+
+/* ---------- shell & views ---------- */
+function shell(){
+  $("#root").innerHTML=`
+  <header class="top">
+    <span class="brand">📁 فولدري</span>
+    <span class="syncdot" id="syncdot"></span>
+    <span class="sp"></span>
+    <button class="btn btn-ghost btn-sm" id="logout">خروج</button>
+  </header>
+  <div class="wrap" id="app"></div>`;
+  $("#logout").addEventListener("click",()=>{
+    if(!confirm("هتخرج من الجهاز ده بس، ملفاتك هتفضل محفوظة. كمّل؟"))return;
+    localStorage.removeItem(LS_CREDS);localStorage.removeItem(LS_CACHE);CREDS=null;gate();});
+  viewHome();
+}
+
+function viewHome(){
+  $("#app").innerHTML=`
+  <div class="toolbar">
+    <button class="btn btn-grn" id="upBtn">⬆️ رفع ملفات</button>
+    <input type="file" id="fileInput" multiple style="display:none">
+    <input type="search" id="q" placeholder="ابحث باسم الملف...">
+  </div>
+  <div class="prog" id="prog"></div>
+  <div class="dropzone" id="dz">اسحب ملفات هنا أو اضغط <b>رفع ملفات</b><br><small>PDF · صور · Excel · Word · أي حاجة</small></div>
+  <div class="stats" id="stats"></div>
+  <div id="listWrap"></div>`;
+  $("#upBtn").addEventListener("click",()=>$("#fileInput").click());
+  $("#fileInput").addEventListener("change",e=>uploadFiles([...e.target.files]));
+  const dz=$("#dz");
+  dz.addEventListener("dragover",e=>{e.preventDefault();dz.classList.add("over")});
+  dz.addEventListener("dragleave",()=>dz.classList.remove("over"));
+  dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("over");uploadFiles([...e.dataTransfer.files])});
+  $("#q").addEventListener("input",renderList);
+  renderList();
+}
+
+function renderList(){
+  if(!$("#listWrap"))return;
+  const q=($("#q")?$("#q").value:"").trim();
+  const files=[...DATA.files].sort((a,b)=>(b.at||"").localeCompare(a.at||""))
+    .filter(f=>!q||f.name.includes(q));
+  const tot=DATA.files.reduce((a,f)=>a+(Number(f.size)||0),0);
+  $("#stats").textContent=DATA.files.length?`${DATA.files.length} ملف · ${fmtSize(tot)}`:"";
+  $("#listWrap").innerHTML=files.length?`<table class="list"><thead><tr>
+    <th></th><th>الاسم</th><th>الحجم</th><th>التاريخ</th><th></th>
+    </tr></thead><tbody>${files.map(f=>`<tr>
+    <td class="ficon">${iconFor(f.name)}</td>
+    <td class="fname">${esc(f.name)}</td>
+    <td class="fsize">${fmtSize(f.size)}</td>
+    <td class="fdate">${fmtDate(f.at)}</td>
+    <td style="white-space:nowrap">
+      ${viewable(f.name)?`<button class="btn btn-ghost btn-sm" data-view="${f.id}">فتح</button>`:""}
+      <button class="btn btn-ghost btn-sm" data-dl="${f.id}">تنزيل</button>
+      <button class="btn btn-red btn-sm" data-del="${f.id}">حذف</button>
+    </td></tr>`).join("")}</tbody></table>`
+    :`<div class="empty">الفولدر فاضي. ارفع أول ملف 👆</div>`;
+  $("#listWrap").querySelectorAll("[data-dl]").forEach(b=>b.addEventListener("click",()=>downloadFile(b.dataset.dl,false)));
+  $("#listWrap").querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>downloadFile(b.dataset.view,true)));
+  $("#listWrap").querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>delFile(b.dataset.del)));
+}
+
+async function uploadFiles(list){
+  if(!list.length)return;
+  if(!DATA.folder){await pull();if(!DATA.folder){toast("استنى ثانية وجرب تاني");return;}}
+  const prog=$("#prog");
+  for(const f of list){
+    prog.textContent=`بيرفع: ${f.name} ...`;
+    try{
+      const path=DATA.folder+"/"+Date.now()+"-"+f.name.replace(/[^\w.\u0600-\u06FF-]/g,"_");
+      const r=await fetch(SB_STO+"/fwfiles/"+path,{method:"POST",headers:{...HDR,"Content-Type":f.type||"application/octet-stream"},body:f});
+      if(!r.ok)throw new Error("upload failed "+r.status);
+      DATA.files.push({id:"f-"+Date.now()+"-"+Math.floor(Math.random()*1000),name:f.name,path,size:f.size,mime:f.type,at:new Date().toISOString()});
+      push();
+    }catch(e){toast("الملف "+f.name+" مترفعش — جرب تاني");}
+  }
+  prog.textContent="";
+  renderList();
+  toast("اترفع ✔");
+}
+
+async function fetchBlob(f){
+  const r=await fetch(SB_STO+"/authenticated/fwfiles/"+f.path,{headers:HDR});
+  if(!r.ok)throw new Error("dl "+r.status);
+  return r.blob();
+}
+async function downloadFile(id,openView){
+  const f=DATA.files.find(x=>x.id===id);if(!f)return;
+  toast(openView?"بيفتح...":"بينزل...");
+  try{
+    const blob=await fetchBlob(f);
+    const url=URL.createObjectURL(blob);
+    if(openView){window.open(url,"_blank");}
+    else{const a=document.createElement("a");a.href=url;a.download=f.name;a.click();}
+  }catch(e){toast("حصلت مشكلة في التنزيل");}
+}
+async function delFile(id){
+  const f=DATA.files.find(x=>x.id===id);if(!f)return;
+  if(!confirm("تحذف «"+f.name+"» نهائي؟"))return;
+  try{await fetch(SB_STO+"/fwfiles/"+f.path,{method:"DELETE",headers:HDR});}catch(e){}
+  DATA.files=DATA.files.filter(x=>x.id!==id);
+  push();renderList();toast("اتحذف");
+}
+
+/* ---------- login gate ---------- */
+function gate(){
+  $("#root").innerHTML=`
+  <div class="gate">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>📁 فولدري</h1>
+    <p class="sub">ملفاتك متزامنة على كل أجهزتك</p>
+    <div id="gForm"></div>
+    <div class="err" id="gErr"></div>
+    <div class="switch" id="gSwitch"></div>
+  </div>`;
+  let mode="login";
+  const draw=()=>{
+    if(mode==="login"){
+      $("#gForm").innerHTML=`
+        <label class="f"><span>كود المكان</span><input id="gCode" placeholder="مثال: bebo-files" dir="ltr"></label>
+        <label class="f"><span>كلمة السر</span><input id="gSecret" type="password" dir="ltr"></label>
+        <button class="btn btn-grn" style="width:100%" id="gGo">دخول</button>`;
+      $("#gSwitch").innerHTML=`أول مرة؟ <a id="gToReg">اعمل كود جديد للمكان</a>`;
+      $("#gToReg").onclick=()=>{mode="reg";draw();};
+      $("#gGo").onclick=doLogin;
+    }else{
+      $("#gForm").innerHTML=`
+        <label class="f"><span>اختار كود للمكان (إنجليزي، من غير مسافات)</span><input id="gCode" placeholder="مثال: bebo-files" dir="ltr"></label>
+        <label class="f"><span>كلمة سر (٤ حروف أو أكتر)</span><input id="gSecret" type="password" dir="ltr"></label>
+        <label class="f"><span>تأكيد كلمة السر</span><input id="gSecret2" type="password" dir="ltr"></label>
+        <button class="btn btn-grn" style="width:100%" id="gGo">تسجيل</button>`;
+      $("#gSwitch").innerHTML=`عندك كود؟ <a id="gToLogin">ادخل بيه</a>`;
+      $("#gToLogin").onclick=()=>{mode="login";draw();};
+      $("#gGo").onclick=doReg;
+    }
+  };
+  const err=m=>{$("#gErr").textContent=m};
+  const doLogin=async()=>{
+    err("");
+    const code=$("#gCode").value.trim().toLowerCase(),sec=$("#gSecret").value;
+    if(!code||!sec){err("اكتب الكود وكلمة السر");return;}
+    $("#gGo").disabled=true;$("#gGo").textContent="بيدخل...";
+    try{
+      const r=await rpc("fw_get",{p_code:code,p_secret:sec});
+      if(r.ok){saveCreds({code,secret:sec});boot();}
+      else if(r.err==="no_code")err("الكود ده مش موجود");
+      else if(r.err==="bad_secret")err("كلمة السر غلط");
+      else err("حصلت مشكلة، جرب تاني");
+    }catch(e){err("مفيش نت، جرب تاني");}
+  };
+  const doReg=async()=>{
+    err("");
+    const code=$("#gCode").value.trim().toLowerCase(),s1=$("#gSecret").value,s2=$("#gSecret2").value;
+    if(!/^[a-z0-9_-]{3,40}$/.test(code)){err("الكود لازم يكون إنجليزي ٣ حروف أو أكتر من غير مسافات");return;}
+    if(s1.length<4){err("كلمة السر قصيرة");return;}
+    if(s1!==s2){err("كلمتا السر مش زي بعض");return;}
+    $("#gGo").disabled=true;$("#gGo").textContent="بيسجل...";
+    try{
+      const r=await rpc("fw_register",{p_code:code,p_secret:s1});
+      if(r.ok){saveCreds({code,secret:s1});boot();toast("اتعمل الكود ✔");}
+      else if(r.err==="taken")err("الكود ده محجوز، جرب كود تاني");
+      else err("حصلت مشكلة، جرب تاني");
+    }catch(e){err("مفيش نت، جرب تاني");}
+  };
+  draw();
+}
+
+async function boot(){
+  CREDS=loadCreds();
+  if(!CREDS){gate();return;}
+  loadCache();shell();dot("بيتزامن...");
+  await pull();
+}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+boot();
+</script>
+</body>
+</html>
